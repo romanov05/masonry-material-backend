@@ -33,7 +33,10 @@ async function bootstrap() {
     .setVersion('1.0')
     .addCookieAuth(MASONRY_MATERIAL_SESSION_COOKIE)
     .build();
-  const swaggerDocument = SwaggerModule.createDocument(app, swaggerConfig);
+  const swaggerDocument = SwaggerModule.createDocument(app, swaggerConfig, {
+    // operationId = имя метода контроллера (getList, publish, …) — по нему названы методы в кодогенерации фронтенда
+    operationIdFactory: (_controllerKey: string, methodKey: string) => methodKey,
+  });
   SwaggerModule.setup('api/docs', app, swaggerDocument, {
     swaggerOptions: { withCredentials: true }, // браузер отправляет куку сессии
   });
