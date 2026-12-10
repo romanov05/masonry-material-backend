@@ -38,3 +38,17 @@ export class MasonryMaterialResponse {
   @ApiProperty({ enum: [0, 1], description: '1 — текущий пользователь поставил лайк' })
   isLiked: 0 | 1;
 }
+
+export class MasonryMaterialPageResponse {
+  @ApiProperty({ type: [MasonryMaterialResponse] })
+  data: MasonryMaterialResponse[];
+
+  @ApiProperty({ example: 112540 })
+  total: number;
+
+  @ApiProperty({ example: 1 })
+  page: number;
+
+  @ApiProperty({ example: 24 })
+  limit: number;
+}

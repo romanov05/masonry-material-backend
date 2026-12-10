@@ -79,6 +79,18 @@ export class MasonryMaterialMinioService implements OnModuleInit {
     return fileName;
   }
 
+  async verifyObjects(keys: readonly string[]): Promise<void> {
+    const results = await Promise.allSettled(keys.map((key) => this.client.statObject(this.bucket, key)));
+    const failedKeys = keys.filter((_, index) => results[index].status === 'rejected');
+    if (failedKeys.length) {
+      const causes = results.flatMap((result) => result.status === 'rejected' ? [result.reason] : []);
+      throw new AggregateError(
+        causes,
+        `Не удалось проверить существующие объекты MinIO в бакете «${this.bucket}»: ${failedKeys.join(', ')}`,
+      );
+    }
+  }
+
   async removeFile(fileName: string): Promise<void> {
     try {
       await this.client.removeObject(this.bucket, fileName);

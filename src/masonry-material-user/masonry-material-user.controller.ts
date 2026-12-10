@@ -1,4 +1,4 @@
-import { Body, Controller, HttpCode, HttpStatus, Post, Req, Res } from '@nestjs/common';
+import { Body, Controller, Get, Header, HttpCode, HttpStatus, Post, Req, Res } from '@nestjs/common';
 import {
   ApiBadRequestResponse,
   ApiConflictResponse,
@@ -17,7 +17,8 @@ import {
   RegisterMasonryMaterialUserDto,
 } from './dto/masonry-material-user-credentials.dto';
 import { MasonryMaterialPublic } from '../masonry-material-auth/masonry-material-public.decorator';
-import { MasonryMaterialRequest } from '../masonry-material-auth/masonry-material-session-user';
+import { MasonryMaterialCurrentUser } from '../masonry-material-auth/masonry-material-current-user.decorator';
+import type { MasonryMaterialRequest, MasonryMaterialSessionUser } from '../masonry-material-auth/masonry-material-session-user';
 import {
   MASONRY_MATERIAL_SESSION_COOKIE,
   MASONRY_MATERIAL_SESSION_COOKIE_OPTIONS,
@@ -53,6 +54,16 @@ export class MasonryMaterialUserController {
   ) {
     const { sessionId, user } = await this.masonryMaterialUserService.login(dto);
     response.cookie(MASONRY_MATERIAL_SESSION_COOKIE, sessionId, MASONRY_MATERIAL_SESSION_COOKIE_OPTIONS);
+    return user;
+  }
+
+  @Get('me')
+  @Header('Cache-Control', 'private, no-store')
+  @ApiCookieAuth()
+  @ApiOperation({ summary: 'Пользователь текущей сессии' })
+  @ApiOkResponse({ type: MasonryMaterialUserResponse })
+  @ApiUnauthorizedResponse({ description: 'Нет сессии' })
+  getCurrentUser(@MasonryMaterialCurrentUser() user: MasonryMaterialSessionUser) {
     return user;
   }
 

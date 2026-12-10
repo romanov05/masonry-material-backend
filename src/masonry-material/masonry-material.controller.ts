@@ -4,6 +4,7 @@ import {
   Controller,
   Delete,
   Get,
+  Header,
   HttpCode,
   HttpStatus,
   Param,
@@ -11,10 +12,13 @@ import {
   Post,
   Put,
   Query,
+  Req,
+  Res,
   UploadedFiles,
   UseInterceptors,
 } from '@nestjs/common';
 import { FileFieldsInterceptor } from '@nestjs/platform-express';
+import type { Request, Response } from 'express';
 import {
   ApiBadRequestResponse,
   ApiBody,
@@ -23,6 +27,7 @@ import {
   ApiCookieAuth,
   ApiCreatedResponse,
   ApiForbiddenResponse,
+  ApiNoContentResponse,
   ApiNotFoundResponse,
   ApiOkResponse,
   ApiOperation,
@@ -30,14 +35,16 @@ import {
   ApiUnauthorizedResponse,
 } from '@nestjs/swagger';
 import { MasonryMaterialService } from './masonry-material.service';
+import { MasonryMaterialFeedService } from './masonry-material-feed.service';
 import { MasonryMaterialUploadedFiles } from './masonry-material-uploaded-file';
 import { CreateMasonryMaterialDto } from './dto/create-masonry-material.dto';
 import { PublishMasonryMaterialDto } from './dto/publish-masonry-material.dto';
 import { LikeMasonryMaterialDto } from './dto/like-masonry-material.dto';
-import { MasonryMaterialResponse } from './dto/masonry-material-response';
+import { MasonryMaterialPageResponse, MasonryMaterialResponse } from './dto/masonry-material-response';
 import {
   MasonryMaterialFeedQueryDto,
   MasonryMaterialFiltersDto,
+  MasonryMaterialPageQueryDto,
 } from './dto/masonry-material-query.dto';
 import { MasonryMaterialPublic } from '../masonry-material-auth/masonry-material-public.decorator';
 import { MasonryMaterialCurrentUser } from '../masonry-material-auth/masonry-material-current-user.decorator';
@@ -46,14 +53,18 @@ import type { MasonryMaterialSessionUser } from '../masonry-material-auth/masonr
 @ApiTags('Кладочные материалы')
 @Controller('masonry-materials')
 export class MasonryMaterialController {
-  constructor(private readonly masonryMaterialService: MasonryMaterialService) {}
+  constructor(
+    private readonly masonryMaterialService: MasonryMaterialService,
+    private readonly feedService: MasonryMaterialFeedService,
+  ) {}
 
   // ---------- чтение: доступно гостю ----------
 
   // GET /api/masonry-materials?maxConsumption=200
   @MasonryMaterialPublic()
   @Get()
-  @ApiOperation({ summary: 'Список опубликованных услуг с фильтром по расходу (доступно без авторизации)' })
+  @Header('Cache-Control', 'private, no-store')
+  @ApiOperation({ summary: 'Первые 24 опубликованные услуги с фильтром по расходу' })
   @ApiOkResponse({ type: MasonryMaterialResponse, isArray: true })
   @ApiBadRequestResponse({ description: 'Некорректный фильтр' })
   getList(
@@ -63,18 +74,50 @@ export class MasonryMaterialController {
     return this.masonryMaterialService.getPublishedList(filters, user?.id ?? null);
   }
 
-  // GET /api/masonry-materials/feed?id=12&next=true
+  @MasonryMaterialPublic()
+  @Get('page')
+  @Header('Cache-Control', 'private, no-store')
+  @ApiOperation({ summary: 'Страница опубликованных услуг с фильтром по расходу' })
+  @ApiOkResponse({ type: MasonryMaterialPageResponse })
+  @ApiBadRequestResponse({ description: 'Некорректный фильтр или параметры пагинации' })
+  getPage(
+    @Query() query: MasonryMaterialPageQueryDto,
+    @MasonryMaterialCurrentUser() user: MasonryMaterialSessionUser | null,
+  ) {
+    return this.masonryMaterialService.getPublishedPage(query, user?.id ?? null);
+  }
+
+  @MasonryMaterialPublic()
+  @Post('feed/session')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  @Header('Cache-Control', 'no-store')
+  @ApiOperation({ summary: 'Подготовить случайный пакет ленты для текущего браузера' })
+  @ApiNoContentResponse({ description: 'Пакет ленты подготовлен' })
+  async prepareFeed(
+    @Req() request: Request,
+    @Res({ passthrough: true }) response: Response,
+  ): Promise<void> {
+    await this.feedService.prepare(this.feedService.getSessionId(request, response));
+  }
+
   @MasonryMaterialPublic()
   @Get('feed')
-  @ApiOperation({ summary: 'Лента: одна опубликованная услуга (доступно без авторизации)' })
+  @Header('Cache-Control', 'private, no-store')
+  @ApiOperation({ summary: 'Выбранная по id или следующая случайная карточка ленты' })
   @ApiOkResponse({ type: MasonryMaterialResponse })
   @ApiBadRequestResponse({ description: 'Нет id или он некорректный' })
   @ApiNotFoundResponse({ description: 'Услуга не найдена' })
   getFeed(
     @Query() query: MasonryMaterialFeedQueryDto,
     @MasonryMaterialCurrentUser() user: MasonryMaterialSessionUser | null,
+    @Req() request: Request,
+    @Res({ passthrough: true }) response: Response,
   ) {
-    return this.masonryMaterialService.getFeedItem(query, user?.id ?? null);
+    return this.masonryMaterialService.getFeedItem(
+      query,
+      user?.id ?? null,
+      query.next ? this.feedService.getSessionId(request, response) : undefined,
+    );
   }
 
   // ---------- методы создателя: только с сессией ----------

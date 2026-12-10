@@ -1,11 +1,12 @@
 import {
+  BadRequestException,
   ConflictException,
   ForbiddenException,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { FindOptionsWhere, In, LessThanOrEqual, MoreThan, Not, Repository } from 'typeorm';
+import { FindOptionsWhere, In, LessThanOrEqual, Not, Repository } from 'typeorm';
 import {
   MasonryMaterialServiceEntity,
   MasonryMaterialStatus,
@@ -16,10 +17,13 @@ import { MasonryMaterialUploadedFile } from './masonry-material-uploaded-file';
 import { CreateMasonryMaterialDto } from './dto/create-masonry-material.dto';
 import { PublishMasonryMaterialDto } from './dto/publish-masonry-material.dto';
 import {
+  MASONRY_MATERIAL_PAGE_SIZE,
   MasonryMaterialFeedQueryDto,
   MasonryMaterialFiltersDto,
+  MasonryMaterialPageQueryDto,
 } from './dto/masonry-material-query.dto';
-import { MasonryMaterialResponse } from './dto/masonry-material-response';
+import { MasonryMaterialPageResponse, MasonryMaterialResponse } from './dto/masonry-material-response';
+import { MasonryMaterialFeedService } from './masonry-material-feed.service';
 import { isMasonryMaterialUniqueViolation } from '../masonry-material-database-errors';
 
 @Injectable()
@@ -30,6 +34,7 @@ export class MasonryMaterialService {
     @InjectRepository(MasonryMaterialLikeEntity)
     private readonly likeRepository: Repository<MasonryMaterialLikeEntity>,
     private readonly minioService: MasonryMaterialMinioService,
+    private readonly feedService: MasonryMaterialFeedService,
   ) {}
 
   // GET: список с фильтрацией — только опубликованные (currentUserId = null — гость)
@@ -37,40 +42,52 @@ export class MasonryMaterialService {
     filters: MasonryMaterialFiltersDto,
     currentUserId: number | null,
   ): Promise<MasonryMaterialResponse[]> {
-    const where: FindOptionsWhere<MasonryMaterialServiceEntity> = { status: 'published' };
-    if (filters.maxConsumption !== undefined) {
-      where.consumptionPerM3 = LessThanOrEqual(filters.maxConsumption);
-    }
-    const materials = await this.materialRepository.find({ where, order: { id: 'ASC' } });
+    const materials = await this.materialRepository.find({
+      where: this.publishedWhere(filters.maxConsumption),
+      order: { id: 'ASC' },
+      take: MASONRY_MATERIAL_PAGE_SIZE,
+    });
     return this.toResponses(materials, currentUserId);
   }
 
-  // GET: лента — только опубликованные, из БД всегда одна строка (findOne → LIMIT 1)
+  async getPublishedPage(
+    { maxConsumption, page, limit }: MasonryMaterialPageQueryDto,
+    currentUserId: number | null,
+  ): Promise<MasonryMaterialPageResponse> {
+    const [materials, total] = await this.materialRepository.findAndCount({
+      where: this.publishedWhere(maxConsumption),
+      order: { id: 'ASC' },
+      skip: (page - 1) * limit,
+      take: limit,
+    });
+    return { data: await this.toResponses(materials, currentUserId), total, page, limit };
+  }
+
   async getFeedItem(
     query: MasonryMaterialFeedQueryDto,
     currentUserId: number | null,
+    sessionId: string | undefined,
   ): Promise<MasonryMaterialResponse> {
-    const findFirstPublished = () =>
-      this.materialRepository.findOne({ where: { status: 'published' }, order: { id: 'ASC' } });
-
     let material: MasonryMaterialServiceEntity | null;
-    if (query.id === undefined) {
-      // id нет только вместе с next=true (без параметров DTO вернёт 400) — первая карточка
-      material = await findFirstPublished();
-    } else if (query.next) {
-      material =
-        (await this.materialRepository.findOne({
-          where: { status: 'published', id: MoreThan(query.id) },
-          order: { id: 'ASC' },
-        })) ?? (await findFirstPublished()); // дошли до конца — по кругу к первой
+    if (query.next && sessionId !== undefined) {
+      material = await this.feedService.getNext(sessionId, query.id);
+    } else if (!query.next && query.id !== undefined) {
+      material = await this.materialRepository.findOneBy({ id: query.id, status: 'published' });
     } else {
-      material = await this.materialRepository.findOne({ where: { id: query.id, status: 'published' } });
+      throw new BadRequestException();
     }
 
     if (!material) {
       throw new NotFoundException();
     }
+
     return this.toResponse(material, currentUserId);
+  }
+
+  private publishedWhere(maxConsumption: number | undefined): FindOptionsWhere<MasonryMaterialServiceEntity> {
+    return maxConsumption === undefined
+      ? { status: 'published' }
+      : { status: 'published', consumptionPerM3: LessThanOrEqual(maxConsumption) };
   }
 
   // GET: черновик текущего пользователя (не более одного)
@@ -149,8 +166,14 @@ export class MasonryMaterialService {
 
   // DELETE: только soft delete и только свои услуги
   async softDelete(id: number, currentUserId: number): Promise<void> {
-    await this.findOwnMaterial(id, currentUserId); // 404 / 403
-    await this.materialRepository.update({ id }, { status: 'deleted' });
+    const result = await this.materialRepository.update(
+      { id, creatorId: currentUserId, status: Not<MasonryMaterialStatus>('deleted') },
+      { status: 'deleted' },
+    );
+    if (!result.affected) {
+      await this.findOwnMaterial(id, currentUserId); // 404 / 403
+      throw new ConflictException();
+    }
   }
 
   // POST: лайк от текущего пользователя — 1 ставит, 0 отменяет
