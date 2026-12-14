@@ -41,8 +41,9 @@ async function bootstrap() {
     swaggerOptions: { withCredentials: true }, // браузер отправляет куку сессии
   });
 
-  await app.listen(process.env.PORT ?? 3000);
-  console.log('masonry-material API: http://localhost:3000/api/masonry-materials');
-  console.log('Swagger: http://localhost:3000/api/docs');
+  const port = Number(process.env.PORT ?? 3000);
+  await app.listen(port, '0.0.0.0');
+  console.log(`masonry-material API: listening on 0.0.0.0:${port}/api/masonry-materials`);
+  console.log(`Swagger: http://localhost:${port}/api/docs`);
 }
 bootstrap();

@@ -12,6 +12,7 @@ import {
   MasonryMaterialStatus,
 } from './entities/masonry-material-service.entity';
 import { MasonryMaterialLikeEntity } from './entities/masonry-material-like.entity';
+import { describeMasonryMaterialInEnglish } from './masonry-material-english-description';
 import { MasonryMaterialMinioService } from './masonry-material-minio.service';
 import { MasonryMaterialUploadedFile } from './masonry-material-uploaded-file';
 import { CreateMasonryMaterialDto } from './dto/create-masonry-material.dto';
@@ -156,6 +157,8 @@ export class MasonryMaterialService {
 
     draft.status = 'published';
     draft.shortDescription = dto.shortDescription.trim();
+    draft.shortDescriptionEn = dto.shortDescriptionEn
+      ?? describeMasonryMaterialInEnglish(draft.name, draft.shortDescription);
     draft.mortarPerM3 = dto.mortarPerM3;
     draft.consumptionPerM3 = dto.consumptionPerM3;
     draft.publishedAt = new Date(); // дата формирования вычисляется на бэкенде
@@ -263,6 +266,7 @@ export class MasonryMaterialService {
       id: material.id,
       name: material.name,
       shortDescription: material.shortDescription ?? null,
+      shortDescriptionEn: material.shortDescriptionEn ?? null,
       imageUrl: this.minioService.getPublicUrl(material.imageUrl),
       videoUrl: this.minioService.getPublicUrl(material.videoUrl),
       mortarPerM3: material.mortarPerM3 ?? null,

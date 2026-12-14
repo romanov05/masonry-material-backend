@@ -19,7 +19,8 @@
     "test:cov": "vitest run --coverage",
     "test:debug": "vitest --inspect-brk --no-file-parallelism",
     "test:e2e": "vitest run --config ./vitest.config.e2e.ts",
-    "seed:materials": "npm run build && node dist/masonry-material-seed.js"
+    "seed:materials": "npm run build && node dist/masonry-material-seed.js",
+    "db:english-descriptions": "npm run build && node --env-file-if-exists=.env dist/masonry-material-add-english-descriptions.js"
   },
   "dependencies": {
     "@nestjs/common": "^12.0.1",

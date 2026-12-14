@@ -28,6 +28,9 @@ export class MasonryMaterialServiceEntity {
   @Column({ name: 'short_description', type: 'text', nullable: true })
   shortDescription: string | null;
 
+  @Column({ name: 'short_description_en', type: 'varchar', length: 100, nullable: true })
+  shortDescriptionEn: string | null;
+
   @Column({ type: 'varchar', length: 16, default: 'draft' })
   status: MasonryMaterialStatus;
 

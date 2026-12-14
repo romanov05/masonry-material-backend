@@ -11,6 +11,15 @@ export class MasonryMaterialResponse {
   @ApiProperty({ type: String, nullable: true, example: 'Облицовочный клинкерный кирпич для наружных стен' })
   shortDescription: string | null;
 
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    minLength: 50,
+    maxLength: 100,
+    example: 'Dark brown clinker facing brick with a rough textured surface for facades.',
+  })
+  shortDescriptionEn: string | null;
+
   @ApiProperty({ example: 'http://localhost:9000/masonry-material-media/masonry-material-image-<uuid>.png' })
   imageUrl: string;
 

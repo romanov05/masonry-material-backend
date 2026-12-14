@@ -1,4 +1,5 @@
 import { Faker, base, en, ru } from '@faker-js/faker';
+import { describeMasonryMaterialInEnglish } from './masonry-material/masonry-material-english-description';
 import type { MasonryMaterialServiceEntity } from './masonry-material/entities/masonry-material-service.entity';
 
 type Size = readonly [length: number, width: number, height: number];
@@ -194,7 +195,7 @@ const seriesEditions = [
 
 export type SeedCard = { legacyName: string } & Pick<
   MasonryMaterialServiceEntity,
-  'name' | 'shortDescription' | 'status' | 'imageUrl' | 'videoUrl' |
+  'name' | 'shortDescription' | 'shortDescriptionEn' | 'status' | 'imageUrl' | 'videoUrl' |
   'mortarPerM3' | 'consumptionPerM3' | 'createdAt' | 'publishedAt'
 >;
 
@@ -248,6 +249,7 @@ export function* generateMasonryMaterialCards(count: number, now: Date): Generat
       name,
       legacyName,
       shortDescription,
+      shortDescriptionEn: describeMasonryMaterialInEnglish(name, shortDescription),
       status: 'published',
       imageUrl: family.imageUrl,
       videoUrl: family.videoUrl,
